@@ -425,7 +425,7 @@
       <div class="section-title" style="margin-top:26px">关于</div>
       <div class="section-desc">AiCode for macOS · 复刻 jieapi/AiCode 的核心能力（AI Agent、终端、Git、文件编辑器、MCP）。</div>
       <div class="panel"><table class="data"><tbody>
-        <tr><td style="width:140px">版本</td><td>${A.state.version || "1.0.0"}</td></tr>
+        <tr><td style="width:140px">版本</td><td>${A.state.version || "1.1.1"}</td></tr>
         <tr><td>数据目录</td><td>~/Library/Application Support/AiCodeMac</td></tr>
         <tr><td>工作区</td><td>${A.esc(D.workspace || "")}</td></tr>
         <tr><td>技能目录</td><td class="muted">工作区/.aicode/skills · 数据目录/skills</td></tr>

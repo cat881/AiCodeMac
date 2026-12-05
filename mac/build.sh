@@ -6,7 +6,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build"
 APP="$BUILD/AiCode.app"
 BUNDLE_ID="com.cat881.aicodemac"
-VERSION="${VERSION:-1.0.0}"
+# 版本号：显式 VERSION 优先，否则取最近的 git tag（去掉前缀 v）
+VERSION="${VERSION:-$(git -C "$ROOT" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}"
+VERSION="${VERSION:-1.1.1}"
 ARCH="$(uname -m)"
 
 rm -rf "$APP"

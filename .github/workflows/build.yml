@@ -44,7 +44,22 @@ jobs:
           tail -n 20 /tmp/aicode.log
 
       - name: Build AiCode.app
-        run: bash mac/build.sh
+        run: |
+          VERSION=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "build version: ${VERSION:-<from git tag>}"
+          VERSION="$VERSION" bash mac/build.sh
+
+      - name: Verify bundle version
+        run: |
+          GOT=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/AiCode.app/Contents/Info.plist)
+          echo "CFBundleShortVersionString=$GOT"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            WANT="${GITHUB_REF_NAME#v}"
+            [[ "$GOT" == "$WANT" ]] || { echo "version mismatch: bundle=$GOT tag=$WANT"; exit 1; }
+          fi
 
       - name: Package
         run: |

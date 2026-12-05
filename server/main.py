@@ -32,7 +32,28 @@ import terminal  # noqa: E402
 import tools  # noqa: E402
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-VERSION = "1.0.0"
+
+
+def _detect_version():
+    """版本优先级：AICODE_VERSION 环境变量 > 应用包 Info.plist > 源码默认值。"""
+    env = os.environ.get("AICODE_VERSION", "").strip()
+    if env:
+        return env
+    try:
+        # 打包后路径: AiCode.app/Contents/Resources/app/server/main.py
+        info = Path(__file__).resolve().parents[3] / "Info.plist"
+        if info.is_file():
+            import plistlib
+            with info.open("rb") as fh:
+                value = plistlib.load(fh).get("CFBundleShortVersionString")
+            if value:
+                return str(value)
+    except Exception:
+        pass
+    return "1.1.1"
+
+
+VERSION = _detect_version()
 
 TERMS = terminal.TermManager()
 MCPM = mcp.McpManager()
