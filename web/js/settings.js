@@ -94,8 +94,8 @@
           <option value="auto">AUTO — 全自动</option>
         </select></div>`;
     A.$("#s-lang").value = D.language || "zh";
-    A.$("#s-theme").value = D.theme || "dark";
-    A.$("#s-accent").value = D.accent || "#4f8cff";
+    A.$("#s-theme").value = D.theme || "light";
+    A.$("#s-accent").value = D.accent || "#2563eb";
     A.$("#s-font").value = D.fontSize || 14;
     A.$("#s-mode").value = D.mode || "build";
     A.$("#s-lang").onchange = (e) => { D.language = e.target.value; A.state.config.language = e.target.value; A.applyStaticI18n(); A.renderSessions(); render(); };
@@ -416,11 +416,11 @@
   function renderData(host) {
     host.innerHTML = `
       <div class="section-title">备份与还原</div>
-      <div class="section-desc">导出内容包含供应商配置、密钥、会话与检查点索引；请妥善保管。</div>
+      <div class="section-desc">导出与原版 AiCode 同构的明文 tar.gz（aicode-backup-&lt;时间戳&gt;.tar.gz），包含供应商配置、密钥、会话与聊天记录，可直接被原版导入；也可导入原版导出的明文备份。</div>
       <div class="split-actions">
         <button class="ghost-btn" id="do-export">导出备份到「下载」</button>
         <button class="ghost-btn" id="do-import">导入备份…</button>
-        <input type="file" id="import-file" accept="application/json" hidden>
+        <input type="file" id="import-file" accept=".tar.gz,application/gzip" hidden>
       </div>
       <div class="section-title" style="margin-top:26px">关于</div>
       <div class="section-desc">AiCode for macOS · 复刻 jieapi/AiCode 的核心能力（AI Agent、终端、Git、文件编辑器、MCP）。</div>
@@ -442,12 +442,18 @@
       const f = e.target.files[0];
       if (!f) return;
       try {
-        const text = await f.text();
-        const data = JSON.parse(text);
-        await A.api("/api/backup/import", { method: "POST", body: { data } });
-        A.toast("导入完成，正在重新加载…", "ok");
-        setTimeout(() => location.reload(), 800);
-      } catch (err) { A.toast("导入失败：" + err.message, "err"); }
+        const buf = await f.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const raw = btoa(bin);
+        const r = await A.api("/api/backup/import", { method: "POST", body: { base64Data: raw } });
+        const st = (r.stats || {});
+        A.toast(`导入完成：会话 ${st.sessions||0}，消息 ${st.messages||0}，待办 ${st.todos||0}，供应商 ${st.providers||0}，正在重新加载…`, "ok");
+        setTimeout(() => location.reload(), 1000);
+      } catch (err) {
+        A.toast("导入失败：" + err.message, "err");
+      }
     };
   }
 })();

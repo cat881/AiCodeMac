@@ -69,8 +69,8 @@ DEFAULT_PROVIDERS = [
 DEFAULT_CONFIG = {
     "version": 1,
     "language": "zh",
-    "theme": "dark",
-    "accent": "#4f8cff",
+    "theme": "light",
+    "accent": "#2563eb",
     "fontSize": 14,
     "providers": DEFAULT_PROVIDERS,
     "active": {"providerId": "", "model": ""},

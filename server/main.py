@@ -9,6 +9,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -20,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import agent  # noqa: E402
+import backup as backupmod  # noqa: E402
 import checkpoints  # noqa: E402
 import fsops  # noqa: E402
 import gitops  # noqa: E402
@@ -250,24 +252,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/mcp/status":
             return self.send_json({"ok": True, "servers": MCPM.status()})
         if path == "/api/backup/export":
-            data = {
-                "app": "AiCodeMac", "version": VERSION,
-                "exportedAt": int(time.time() * 1000),
-                "config": cfg,
-                "sessions": [],
-            }
-            for it in store.list_sessions():
-                try:
-                    data["sessions"].append(store.load_session(it["id"]))
-                except Exception:
-                    pass
-            body = json_bytes(data)
+            # 与原版 AiCode 同构的明文 tar.gz（metadata.json + *.jsonl [+ workspaces/]）
+            out = backupmod.export_targz(cfg, Path(tempfile.mktemp(suffix=".tar.gz")))
+            body = out.read_bytes()
             self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Disposition", 'attachment; filename="aicode-backup.json"')
+            self.send_header("Content-Type", "application/gzip")
+            self.send_header("Content-Disposition",
+                             'attachment; filename="aicode-backup-%s.tar.gz"' % time.strftime("%Y%m%d-%H%M%S"))
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            try:
+                out.unlink(missing_ok=True)
+            except Exception:
+                pass
             return
         return self.error("Not Found", 404)
 
@@ -439,30 +437,42 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send_json({"ok": False, "error": str(e)})
 
-        # 备份导入
+        # 备份导入（原版同构 tar.gz）
         if path == "/api/backup/import":
             data = b.get("data") or {}
-            if data.get("config"):
-                store.save_config(data["config"])
-            for s in data.get("sessions") or []:
-                if s.get("id"):
-                    store.save_session(s)
-            return self.send_json({"ok": True})
+            raw = data.get("base64Data") or b.get("base64Data")
+            wss = data.get("workspaceSettings")
+            if not raw and b.get("savePath"):
+                p = Path(b["savePath"]).expanduser()
+                if p.exists():
+                    raw = base64.b64encode(p.read_bytes()).decode()
+            if not raw:
+                return self.send_json({"ok": False, "error": "缺少备份文件内容"})
+            try:
+                tmp = Path(tempfile.mktemp(suffix=".tar.gz"))
+                tmp.write_bytes(base64.b64decode(raw))
+                # workspaceSettings：导入时给「自动新建的工作区」一个落盘位置
+                if isinstance(wss, dict) and wss.get("root"):
+                    cfg["_importWorkspaceRoot"] = wss["root"]
+                try:
+                    stats = backupmod.import_targz(tmp, cfg)
+                finally:
+                    try:
+                        tmp.unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                return self.send_json({"ok": True, "stats": stats})
+            except Exception as e:
+                return self.send_json({"ok": False, "error": str(e)})
 
         if path == "/api/backup/save":
-            data = {"app": "AiCodeMac", "version": VERSION, "exportedAt": int(time.time() * 1000),
-                    "config": cfg, "sessions": []}
-            for it in store.list_sessions():
-                try:
-                    data["sessions"].append(store.load_session(it["id"]))
-                except Exception:
-                    pass
+            out = backupmod.export_targz(cfg, Path(tempfile.mktemp(suffix=".tar.gz")))
             out_dir = Path.home() / "Downloads"
             out_dir.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            out = out_dir / ("aicode-backup-%s.json" % stamp)
-            out.write_text(json.dumps(data, ensure_ascii=False, indent=2), "utf-8")
-            return self.send_json({"ok": True, "path": str(out)})
+            target = out_dir / ("aicode-backup-%s.tar.gz" % stamp)
+            out.replace(target)
+            return self.send_json({"ok": True, "path": str(target)})
 
         return self.error("Not Found", 404)
 

@@ -174,11 +174,11 @@
 
     applyTheme() {
       const cfg = this.state.config || {};
-      const theme = cfg.theme || "dark";
+      const theme = cfg.theme || "light";
       document.documentElement.dataset.theme = theme;
-      document.documentElement.style.setProperty("--accent", cfg.accent || "#4f8cff");
+      document.documentElement.style.setProperty("--accent", cfg.accent || "#2563eb");
       document.documentElement.style.setProperty("--accent-soft",
-        (cfg.accent || "#4f8cff") + "24");
+        (cfg.accent || "#2563eb") + "24");
       const glyph = this.$("#theme-glyph");
       if (glyph) glyph.textContent = theme === "dark" ? "◐" : "◑";
       const hl = this.$("#hljs-theme");
