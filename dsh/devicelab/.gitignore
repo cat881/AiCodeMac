@@ -1,0 +1,8 @@
+.sdk/
+.avd/
+.android-home/
+.tmp/
+.home/
+artifacts/
+.emulator.log
+.emulator.pid

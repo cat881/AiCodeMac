@@ -67,7 +67,8 @@ SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 ```
 
 - Apple Silicon 只能跑 `arm64-v8a` 镜像；模拟器依赖 Hypervisor。
-- 若在 DSH 沙箱内报 `HV_DENIED`：不要在沙箱里反复重试，改用宿主终端启动模拟器，或连接物理设备（见 `android-testbox` 技能）。
+- 若在 DSH 沙箱内报 `HV_DENIED`：不要在沙箱里反复重试，改用宿主终端启动模拟器，或连接物理设备（见 `android-device` 技能）。
+- 安装与启动脚本在 `dsh/devicelab/scripts/`；首次运行 `setup.sh` 安装 emulator 与 arm64 镜像。
 - 首次启动慢属正常；用 `adb wait-for-device` 与 `getprop sys.boot_completed` 判断就绪。
 
 ## 6. 收尾
