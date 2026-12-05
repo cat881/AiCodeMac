@@ -58,6 +58,10 @@ open http://127.0.0.1:8765           # 任意浏览器
 - MCP：stdio / HTTP 双传输，工具自动注入 Agent
 - 备份：导出 / 导入完整配置与会话
 
+## DSH 模式
+
+仓库内的 [`dsh/`](dsh/README.md) 把 AiCode 内化为 DeepSeek Harness 的 Agent 模式（面向 macOS 的 Android 开发），并提供 `testbox/` 容器化近实机测试环境。安装、模式语义与限制见该目录 README。
+
 ## 许可
 
 GPL-3.0，与原项目一致。
