@@ -38,6 +38,6 @@ bin/import-backup.sh ~/Downloads/xxx.tar.gz  # 先退出 App
 ## 注意
 
 - `data/` 是真实应用数据：259 条会话、`projects/HP` 等；不要直接删除或手改。
-- `src/` 是源码副本的链接；改代码在 `src/` 中进行，不要在此工作区再复制一份。
+- `src/` 是指向源码仓库的符号链接；改代码在 `src/` 中进行，不要在此工作区再复制一份。
 - `data/config.json` 含 API Key，权限已设为 `600`；不要外发或回显。
 - App 自己启动后端时使用随机端口；和 `bin/start-server.sh`（8765）不要同时写同一份数据。

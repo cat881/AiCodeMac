@@ -30,13 +30,10 @@ adb 负责安装与调试，scrcpy 提供实时画面，Maestro 可选做 UI 测
 # 1. 安装 emulator + 镜像，创建 AVD（约 2GB，一次）
 ./scripts/setup.sh
 
-# 2. 启动（窗口；--headless 无窗口）
-./scripts/emulator.sh start
+# 2. 一条命令跑 APK：按需起模拟器 → 安装 → 启动 → 打开交互窗口
+./scripts/run.sh path/to/app.apk com.example.app
 
-# 3. 安装并启动 APK
-./scripts/install-apk.sh app-debug.apk com.example.app
-
-# 4. 画面
+# 3. 只截屏 / 只看画面
 ./scripts/screenshot.sh              # 截图到 artifacts/
 ./scripts/live.sh                    # scrcpy 实时窗口
 ```
@@ -47,6 +44,8 @@ adb 负责安装与调试，scrcpy 提供实时画面，Maestro 可选做 UI 测
 |---|---|
 | `scripts/doctor.sh` | 检查 JDK/SDK/模拟器/设备/画面工具，只读 |
 | `scripts/setup.sh [--yes]` | 安装 emulator + 系统镜像并建 AVD |
+| `scripts/run.sh <apk> [包名] [Activity]` | 一条命令跑起来：按需起模拟器、安装、启动、开 scrcpy 窗口 |
+| `scripts/run.sh status` / `stop [--all]` | 查看 / 关闭交互窗口（`--all` 连模拟器一起关） |
 | `scripts/emulator.sh start [--headless]` | 启动并等待 `sys.boot_completed=1` |
 | `scripts/emulator.sh stop` / `status` | 停止 / 查看 |
 | `scripts/device.sh devices` | 列出 adb 设备 |
@@ -61,7 +60,7 @@ adb 负责安装与调试，scrcpy 提供实时画面，Maestro 可选做 UI 测
 
 - 启动 `emulator.sh start` 不帶 `--headless` 时，模拟器自带窗口，直接可见；
 - `--headless` 时用 `screenshot.sh` 取静态画面，或 `live.sh` 用 scrcpy 看实时画面；
-- Maestro 的 `takeScreenshot` 也写 `artifacts/`，但它不提供实时流。
+- Maestro 的 `takeScreenshot` 也写 `AICODE_ARTIFACTS`（默认 `artifacts/`），但它不提供实时流。
 
 ## 已验证（2026-12-05，Apple M1）
 
@@ -84,14 +83,33 @@ scripts/live.sh
 
 真机不需要下载镜像，`scrcpy` 几十 MB 即可有实时画面。
 
+## 运行期目录
+
+SDK、AVD、模拟器 HOME、日志与截图默认都在 devicelab 内（`.sdk/`、`.avd/`、`.tmp/`、`artifacts/`）。
+要把它们放到别处（例如放进某个工作区，避免沙箱只允许写工作区），在 `devicelab/.runtime.env` 里写：
+
+```sh
+AICODE_SDK=/path/to/sdk
+ANDROID_AVD_HOME=/path/to/avd
+ANDROID_USER_HOME=/path/to/userhome
+AICODE_HOME=/path/to/emulator-home      # 模拟器进程的 HOME/CFFIXED_USER_HOME
+AICODE_TMPDIR=/path/to/tmp
+AICODE_STATE=/path/to/state             # emulator.log、*.pid、scrcpy.log
+AICODE_ARTIFACTS=/path/to/artifacts     # screenshot.sh 默认输出
+```
+
+`.runtime.env` 不入库（已在 `.gitignore`），脚本里不写死路径；换机器只改这一处。
+本机指向 `~/dsh-workspace/AiCodeApp/android/*`，入口是该工作区的 `bin/aistudy.sh`。
+
 ## 沙箱与路径
 
-- 默认使用 `~/Library/Android/sdk`；不可写时（如 DSH 沙箱）自动落到工作区 `.sdk/`，并从用户 SDK 复制 `cmdline-tools`/`platform-tools` 初始化。
+- 默认优先 `AICODE_SDK` / `.runtime.env` 指定的 SDK；否则用带 emulator 的那个 SDK（用户 SDK 常只有 platform-tools，此时回落到 devicelab 的 `.sdk/`）。
 - 可用 `AICODE_SDK=/path/to/sdk`、`AICODE_AVD=名称`、`AICODE_IMAGE=镜像` 覆盖。
-- `~` 不可写时 AVD 落到 `.avd/`，不会污染用户目录。
+- `~` 不可写时 AVD 落到 `.avd/`；若某个 AVD 只存在于 `.avd/`，会自动改用它，不遮蔽用户自己的 AVD。
 
 ## 已知问题
 
+- **沙箱内 scrcpy 没有窗口**：在 DSH 沙箱里跑 `run.sh` 时，scrcpy 能连上设备、日志里有 `Device: ...`，但建不出窗口（`CGWindowListCopyWindowInfo` 里查不到），进程会静默挂住。改在宿主 Terminal 运行 `run.sh`，或以 full access 跑；脚本本身不需要改。
 - **HV_DENIED**：模拟器在 DSH 沙箱内可能被拒绝 Hypervisor。改在宿主 Terminal 运行同一命令，或用 `launchctl` 启动；不要反复重试。
 - 首次启动慢、镜像大属正常；后续启动会复用 AVD。
 - 多个设备时给 adb 加 `-s <serial>` 或设置 `ANDROID_SERIAL`。

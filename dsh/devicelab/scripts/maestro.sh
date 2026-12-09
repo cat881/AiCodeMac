@@ -19,5 +19,5 @@ command -v maestro >/dev/null 2>&1 || {
   exit 2
 }
 
-mkdir -p "$ROOT/artifacts"
-exec maestro test -e APP_ID="$app_id" --test-output-dir "$ROOT/artifacts" "$ROOT/flows/$flow"
+mkdir -p "$ARTIFACTS"
+exec maestro test -e APP_ID="$app_id" --test-output-dir "$ARTIFACTS" "$ROOT/flows/$flow"

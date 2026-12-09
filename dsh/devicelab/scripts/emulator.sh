@@ -26,16 +26,16 @@ case "$cmd" in
     no_window=""
     [ "$headless" -eq 1 ] && no_window="-no-window"
 
-    log="$ROOT/.emulator.log"
+    log="$STATE/emulator.log"
     # 模拟器会写 ~/Library/Caches；沙箱内 home 不可写，改用工作区 home。
-    emu_home="$ROOT/.home"
+    emu_home="${AICODE_HOME:-$ROOT/.home}"
     mkdir -p "$emu_home/Library/Caches" "$emu_home/.android"
     info "启动 ${AVD_NAME}（日志：${log}）"
     HOME="$emu_home" CFFIXED_USER_HOME="$emu_home" \
       "$EMULATOR" -avd "$AVD_NAME" -no-snapshot -no-audio -no-boot-anim \
       -gpu swiftshader_indirect $no_window ${emu_args[@]+"${emu_args[@]}"} >"$log" 2>&1 &
     pid=$!
-    echo "$pid" > "$ROOT/.emulator.pid"
+    echo "$pid" > "$STATE/emulator.pid"
 
     boot=""
     for _ in $(seq 1 150); do
@@ -59,9 +59,9 @@ case "$cmd" in
     if "$ADB" devices 2>/dev/null | awk 'NR>1 && $2=="device"{found=1} END{exit !found}'; then
       "$ADB" emu kill >/dev/null 2>&1 || true
     fi
-    if [ -f "$ROOT/.emulator.pid" ]; then
-      kill "$(cat "$ROOT/.emulator.pid")" 2>/dev/null || true
-      rm -f "$ROOT/.emulator.pid"
+    if [ -f "$STATE/emulator.pid" ]; then
+      kill "$(cat "$STATE/emulator.pid")" 2>/dev/null || true
+      rm -f "$STATE/emulator.pid"
     fi
     info "已停止"
     ;;

@@ -27,7 +27,7 @@ Preset 不自行提权，也不绕过 DSH 的 sandbox 与审批。
 要求 DSH Web profile（或任意支持 `plugin_manager` 的 profile），并具备 Full access 或审批。
 
 ```
-plugin_manager(action="install_bundle", target="/Users/xusir/dsh-workspace/AiCodeMac/dsh")
+plugin_manager(action="install_bundle", target="<本仓库绝对路径>/dsh")
 ```
 
 安装后新建会话，在模式列表选择 **AiCode**。已存在的会话保持原组合，不会热切换。
@@ -43,7 +43,7 @@ plugin_manager(action="remove_bundle", target="@local/dsh-aicode-preset")
 1. 设置工作区为 Android 项目根目录（含 `settings.gradle.kts`）。
 2. 需要规划时输入 `/plan`；审批通过后开始实施。
 3. 构建/调试直接让 Agent 按 `android-dev` 技能执行。
-4. 需要运行 APK 或看画面时，按 `android-device` 技能执行 `devicelab/scripts/` 下的 setup/emulator/install-apk/screenshot。
+4. 需要运行 APK 或看画面时，按 `android-device` 技能执行 `devicelab/scripts/` 下的命令；`run.sh <apk> <包名>` 会按需起模拟器、安装、启动并开交互窗口。
 
 ## 已知边界
 

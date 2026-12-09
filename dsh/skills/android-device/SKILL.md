@@ -21,13 +21,16 @@ dsh/devicelab/scripts/setup.sh        # 安装 emulator + android-35 arm64 镜�
 ```
 
 - 需要 JDK 17（`/opt/homebrew/opt/openjdk@17` 或 `/usr/libexec/java_home -v 17`）。
-- 沙箱内 `~/Library/Android/sdk` 不可写时，脚本自动使用 `dsh/devicelab/.sdk`。
+- 沙箱内 `~/Library/Android/sdk` 不可写时，脚本自动使用 `dsh/devicelab/.sdk`；也可在 `devicelab/.runtime.env` 里统一指定 SDK、AVD、HOME 与产物目录。
 - 已有真机可跳过镜像下载。
 
 ## 启动与运行 APK
 
 ```bash
-scripts/emulator.sh start              # 窗口可见
+scripts/run.sh app-debug.apk <package> [Activity]   # 按需起模拟器 → 安装 → 启动 → 开窗口
+scripts/run.sh status / stop [--all]                # 查看 / 关闭窗口（--all 连模拟器）
+
+scripts/emulator.sh start              # 只起模拟器（窗口可见）
 scripts/emulator.sh start --headless   # 无窗口，用截图/scrcpy
 scripts/emulator.sh stop
 
@@ -42,9 +45,9 @@ scripts/install-apk.sh app-debug.apk <package> [Activity]
 | 方式 | 命令 | 说明 |
 |---|---|---|
 | 模拟器窗口 | `emulator.sh start` | 直接看到画面，可鼠标操作 |
-| 截图 | `screenshot.sh [out.png]` | `adb exec-out screencap`，默认写 `artifacts/` |
+| 截图 | `screenshot.sh [out.png]` | `adb exec-out screencap`，默认写 `AICODE_ARTIFACTS`（`artifacts/`） |
 | 实时流 | `live.sh` | scrcpy 窗口，模拟器/真机都适用 |
-| Maestro 截图 | `maestro.sh` | 测试产物写 `artifacts/`，非实时 |
+| Maestro 截图 | `maestro.sh` | 测试产物写 `AICODE_ARTIFACTS`，非实时 |
 
 ## 可选 Maestro UI 测试
 
@@ -71,7 +74,7 @@ scripts/live.sh
 | 现象 | 处理 |
 |---|---|
 | `HV_DENIED` | 模拟器被沙箱拒绝 Hypervisor；改在宿主 Terminal 运行，或 `launchctl` 启动，不要反复重试 |
-| 启动超时 | 看 `dsh/devicelab/.emulator.log`；首次冷启动较慢 |
+| 启动超时 | 看 `$AICODE_STATE/emulator.log`（默认 `dsh/devicelab/emulator.log`）；首次冷启动较慢 |
 | `adb devices` 为空 | `device.sh devices`；模拟器是否已启动；真机是否授权 USB 调试 |
 | 截图全黑 | 无窗口模式需要 GPU 渲染完成；先等 `boot_completed`，再重试 |
 | 多设备冲突 | `ANDROID_SERIAL=<serial>` 或 `adb -s` |
@@ -79,5 +82,5 @@ scripts/live.sh
 ## 边界
 
 - 模拟器不是真机：触控、传感器、厂商 ROM 差异仍需真机验证。
-- 镜像与 AVD 占 2–3GB；不测时用 `emulator.sh stop` 释放内存。
+- SDK + 系统镜像 + AVD 约占 5–7GB；不测时用 `emulator.sh stop` 释放内存。
 - 凭据与签名不写入 devicelab 目录。

@@ -6,3 +6,6 @@
 artifacts/
 .emulator.log
 .emulator.pid
+.scrcpy.log
+.scrcpy.pid
+.runtime.env
