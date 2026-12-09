@@ -43,6 +43,14 @@ jobs:
           python3 -c "import json; d=json.load(open('/tmp/state.json')); assert 'config' in d or 'providers' in d, list(d)[:5]; print('state ok')"
           tail -n 20 /tmp/aicode.log
 
+      - name: Script and frontend syntax check
+        run: |
+          for f in dsh/devicelab/scripts/*.sh dsh/app-workspace/bin/*.sh; do bash -n "$f"; done
+          for f in web/js/*.js; do node --check "$f"; done
+
+      - name: Backend unit tests
+        run: python3 -m unittest discover -s tests -v
+
       - name: Build AiCode.app
         run: |
           VERSION=""

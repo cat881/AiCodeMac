@@ -1,6 +1,7 @@
 """配置、会话与统计数据的持久化。"""
 import json
 import os
+import shutil
 import threading
 import time
 import uuid
@@ -190,6 +191,7 @@ def delete_session(sid: str):
     p = session_path(sid)
     if p.exists():
         p.unlink()
+    shutil.rmtree(CHECKPOINTS / sid, ignore_errors=True)
 
 
 def record_stats(rec: dict):

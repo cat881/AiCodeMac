@@ -416,7 +416,7 @@
   function renderData(host) {
     host.innerHTML = `
       <div class="section-title">备份与还原</div>
-      <div class="section-desc">导出与原版 AiCode 同构的明文 tar.gz（aicode-backup-&lt;时间戳&gt;.tar.gz），包含供应商配置、密钥、会话与聊天记录，可直接被原版导入；也可导入原版导出的明文备份。</div>
+      <div class="section-desc">导出与原版 AiCode 同构的明文 tar.gz（aicode-backup-&lt;时间戳&gt;.tar.gz），包含供应商配置、密钥、会话、聊天记录与工作区文件，可直接被原版导入；导入时可选恢复工作区。</div>
       <div class="split-actions">
         <button class="ghost-btn" id="do-export">导出备份到「下载」</button>
         <button class="ghost-btn" id="do-import">导入备份…</button>
@@ -447,9 +447,20 @@
         let bin = "";
         for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
         const raw = btoa(bin);
-        const r = await A.api("/api/backup/import", { method: "POST", body: { base64Data: raw } });
+        const restore = await A.confirm("恢复工作区",
+          "<p>是否同时把备份里的工作区文件恢复到指定目录？</p>" +
+          "<p class='muted' style='font-size:12px'>选择「确定」后弹出目录选择框；备份中的 workspaces/ 会解到该目录。</p>");
+        let workspaceSettings;
+        if (restore) {
+          const pick = await A.api("/api/pick-folder", { method: "POST", body: {} });
+          if (pick.path) workspaceSettings = { root: pick.path };
+          else A.toast("未选择目录，仅导入会话与配置", "err");
+        }
+        const body = { base64Data: raw };
+        if (workspaceSettings) body.workspaceSettings = workspaceSettings;
+        const r = await A.api("/api/backup/import", { method: "POST", body });
         const st = (r.stats || {});
-        A.toast(`导入完成：会话 ${st.sessions||0}，消息 ${st.messages||0}，待办 ${st.todos||0}，供应商 ${st.providers||0}，正在重新加载…`, "ok");
+        A.toast(`导入完成：会话 ${st.sessions||0}，消息 ${st.messages||0}，工作区文件 ${st.workspaceFiles||0}，供应商 ${st.providers||0}，正在重新加载…`, "ok");
         setTimeout(() => location.reload(), 1000);
       } catch (err) {
         A.toast("导入失败：" + err.message, "err");

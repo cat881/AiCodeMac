@@ -60,7 +60,10 @@
     }
     try {
       const data = await A.api("/api/fs/read?path=" + encodeURIComponent(path));
-      const tab = { path: data.file.path, content: data.file.content, lang: data.file.lang, dirty: false };
+      const tab = {
+        path: data.file.path, content: data.file.content, lang: data.file.lang,
+        dirty: false, readonly: !!data.file.truncated,
+      };
       A.state.editorTabs.push(tab);
       A.state.activeTab = tab;
       A.renderTabs();
@@ -92,7 +95,9 @@
     const toolbar = A.$("#editor-toolbar");
     if (toolbar) toolbar.classList.toggle("hidden", !A.state.activeTab);
     if (A.state.activeTab) {
-      A.$("#editor-path").textContent = A.state.activeTab.path + (A.state.activeTab.dirty ? "（未保存）" : "");
+      const t = A.state.activeTab;
+      A.$("#editor-path").textContent = t.path +
+        (t.readonly ? "（只读 · 文件过大）" : t.dirty ? "（未保存）" : "");
       const isMd = A.state.activeTab.lang === "markdown";
       A.$("#btn-preview").classList.toggle("hidden", !isMd);
     }
@@ -129,6 +134,7 @@
       lineWrapping: false,
       indentUnit: 4,
       tabSize: 4,
+      readOnly: !!tab.readonly,
       autofocus: false,
       styleActiveLine: true,
     });
@@ -156,6 +162,7 @@
   A.saveFile = async function () {
     const tab = A.state.activeTab;
     if (!tab) return;
+    if (tab.readonly) return A.toast("文件超过 2MB，已只读打开；请在外部编辑后重新载入", "err");
     try {
       await A.api("/api/fs/write", { method: "POST", body: { path: tab.path, content: tab.content } });
       tab.dirty = false;

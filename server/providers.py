@@ -2,6 +2,7 @@
 import json
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 _rot_state = {}
@@ -97,9 +98,10 @@ def _openai_messages(messages):
     return out
 
 
-def stream_openai(provider, model, messages, tools, system, on_text, on_reasoning, proxy=""):
+def stream_openai(provider, model, messages, tools, system, on_text, on_reasoning, proxy="",
+                  rotation="sequential"):
     base = (provider.get("baseUrl") or "https://api.openai.com/v1").rstrip("/")
-    key = pick_key(provider)
+    key = pick_key(provider, rotation)
     msgs = ([{"role": "system", "content": system}] if system else []) + _openai_messages(messages)
     payload = {"model": model, "messages": msgs, "stream": True, "stream_options": {"include_usage": True}}
     if tools:
@@ -188,13 +190,14 @@ def _anthropic_messages(messages):
     return out
 
 
-def stream_anthropic(provider, model, messages, tools, system, on_text, on_reasoning, proxy=""):
+def stream_anthropic(provider, model, messages, tools, system, on_text, on_reasoning, proxy="",
+                     rotation="sequential"):
     base = (provider.get("baseUrl") or "https://api.anthropic.com").rstrip("/")
     if not base.endswith("/v1"):
         url = base + "/v1/messages"
     else:
         url = base + "/messages"
-    key = pick_key(provider)
+    key = pick_key(provider, rotation)
     payload = {"model": model, "max_tokens": 8192, "stream": True,
                "messages": _anthropic_messages(messages)}
     if system:
@@ -279,9 +282,10 @@ def _gemini_contents(messages):
     return out
 
 
-def stream_gemini(provider, model, messages, tools, system, on_text, on_reasoning, proxy=""):
+def stream_gemini(provider, model, messages, tools, system, on_text, on_reasoning, proxy="",
+                  rotation="sequential"):
     base = (provider.get("baseUrl") or "https://generativelanguage.googleapis.com").rstrip("/")
-    key = pick_key(provider)
+    key = pick_key(provider, rotation)
     url = "%s/v1beta/models/%s:streamGenerateContent?alt=sse&key=%s" % (base, model, urllib.parse.quote(key))
     payload = {"contents": _gemini_contents(messages)}
     if system:
@@ -322,20 +326,18 @@ def stream_gemini(provider, model, messages, tools, system, on_text, on_reasonin
     return {"content": "".join(text), "reasoning": "".join(reasoning), "tool_calls": calls, "usage": usage}
 
 
-import urllib.parse  # noqa: E402  (gemini URL 编码)
-
-
-def stream(provider, model, messages, tools, system, on_text, on_reasoning, proxy=""):
+def stream(provider, model, messages, tools, system, on_text, on_reasoning, proxy="",
+           rotation="sequential"):
     proto = provider.get("protocol", "openai")
     if proto == "anthropic":
-        return stream_anthropic(provider, model, messages, tools, system, on_text, on_reasoning, proxy)
+        return stream_anthropic(provider, model, messages, tools, system, on_text, on_reasoning, proxy, rotation)
     if proto == "gemini":
-        return stream_gemini(provider, model, messages, tools, system, on_text, on_reasoning, proxy)
-    return stream_openai(provider, model, messages, tools, system, on_text, on_reasoning, proxy)
+        return stream_gemini(provider, model, messages, tools, system, on_text, on_reasoning, proxy, rotation)
+    return stream_openai(provider, model, messages, tools, system, on_text, on_reasoning, proxy, rotation)
 
 
-def simple_complete(provider, model, system, prompt, proxy=""):
+def simple_complete(provider, model, system, prompt, proxy="", rotation="sequential"):
     """非流式摘要请求。"""
     res = stream(provider, model, [{"role": "user", "content": prompt}], [], system,
-                 lambda _t: None, lambda _t: None, proxy)
+                 lambda _t: None, lambda _t: None, proxy, rotation)
     return res.get("content", "")

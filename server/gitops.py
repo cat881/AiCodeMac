@@ -89,12 +89,12 @@ def log(cwd: str, limit=80):
 
 
 def diff(cwd: str, path: str = "", staged=False, commit=""):
-    args = ["diff"]
     if commit:
-        args += ["show", commit, "--format=fuller"]
+        args = ["show", commit, "--format=fuller"]
         if path:
             args += ["--", path]
     else:
+        args = ["diff"]
         if staged:
             args.append("--cached")
         if path:

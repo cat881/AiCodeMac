@@ -6,7 +6,6 @@ import json
 import mimetypes
 import os
 import re
-import socket
 import subprocess
 import sys
 import tempfile
@@ -83,6 +82,20 @@ def make_approver(emit):
     return request_approval
 
 
+def _qint(query, name, default, lo=None, hi=None):
+    """读取整数查询参数，非法时回落到默认值，越界时收敛到边界。"""
+    raw = (query.get(name) or [""])[0]
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return default
+    if lo is not None:
+        value = max(value, lo)
+    if hi is not None:
+        value = min(value, hi)
+    return value
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "AiCodeMac/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -110,9 +123,12 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         raw = self.rfile.read(n)
         try:
-            return json.loads(raw.decode("utf-8"))
+            obj = json.loads(raw.decode("utf-8"))
         except Exception:
             raise ValueError("请求体不是合法 JSON")
+        if not isinstance(obj, dict):
+            raise ValueError("请求体必须是 JSON 对象")
+        return obj
 
     def query(self):
         return urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -142,6 +158,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_static(path)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except fsops.FsError as e:
+            self.error(e, 400)
+        except FileNotFoundError as e:
+            self.error("未找到: %s" % e, 404)
+        except ValueError as e:
+            self.error(e, 400)
         except Exception:
             traceback.print_exc()
             try:
@@ -157,6 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_post(path)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except fsops.FsError as e:
+            self.error(e)
         except ValueError as e:
             self.error(e)
         except FileNotFoundError as e:
@@ -237,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
         ws = cfg.get("workspace") or str(Path.home())
         if path == "/api/fs/tree":
             rel = (q.get("path") or ["."])[0]
-            depth = int((q.get("depth") or ["3"])[0])
+            depth = _qint(q, "depth", 3, 0, 8)
             return self.send_json({"ok": True, "tree": fsops.tree(ws, rel, depth)})
         if path == "/api/fs/read":
             return self.send_json({"ok": True, "file": fsops.read_text(ws, (q.get("path") or [""])[0])})
@@ -268,13 +292,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/terms":
             return self.send_json({"ok": True, "items": TERMS.list()})
         if path == "/api/term/stream":
-            return self.term_stream((q.get("id") or [""])[0], int((q.get("offset") or ["0"])[0]))
+            return self.term_stream((q.get("id") or [""])[0], _qint(q, "offset", 0, 0))
         # MCP
         if path == "/api/mcp/status":
             return self.send_json({"ok": True, "servers": MCPM.status()})
         if path == "/api/backup/export":
             # 与原版 AiCode 同构的明文 tar.gz（metadata.json + *.jsonl [+ workspaces/]）
-            out = backupmod.export_targz(cfg, Path(tempfile.mktemp(suffix=".tar.gz")))
+            fd, name = tempfile.mkstemp(suffix=".tar.gz")
+            os.close(fd)
+            out = backupmod.export_targz(cfg, Path(name))
             body = out.read_bytes()
             self.send_response(200)
             self.send_header("Content-Type", "application/gzip")
@@ -328,10 +354,14 @@ class Handler(BaseHTTPRequestHandler):
             model = b.get("model") or (prov.get("models") or [{}])[0].get("id")
             try:
                 out = providers.simple_complete(prov, model, "只回复两个字：可用", "ping",
-                                                proxy=cfg.get("proxy", ""))
+                                                proxy=cfg.get("proxy", ""),
+                                                rotation=cfg.get("keyRotation", "sequential"))
                 return self.send_json({"ok": True, "reply": out[:100]})
             except Exception as e:
                 return self.send_json({"ok": False, "error": str(e)})
+
+        if path == "/api/pick-folder":
+            return self.send_json({"ok": True, "path": pick_folder()})
 
         if path == "/api/workspace":
             target = b.get("path") or ""
@@ -460,9 +490,11 @@ class Handler(BaseHTTPRequestHandler):
 
         # 备份导入（原版同构 tar.gz）
         if path == "/api/backup/import":
-            data = b.get("data") or {}
+            data = b.get("data")
+            if not isinstance(data, dict):
+                data = {}
             raw = data.get("base64Data") or b.get("base64Data")
-            wss = data.get("workspaceSettings")
+            wss = data.get("workspaceSettings") or b.get("workspaceSettings")
             if not raw and b.get("savePath"):
                 p = Path(b["savePath"]).expanduser()
                 if p.exists():
@@ -470,13 +502,16 @@ class Handler(BaseHTTPRequestHandler):
             if not raw:
                 return self.send_json({"ok": False, "error": "缺少备份文件内容"})
             try:
-                tmp = Path(tempfile.mktemp(suffix=".tar.gz"))
+                fd, name = tempfile.mkstemp(suffix=".tar.gz")
+                os.close(fd)
+                tmp = Path(name)
                 tmp.write_bytes(base64.b64decode(raw))
-                # workspaceSettings：导入时给「自动新建的工作区」一个落盘位置
+                # workspaceSettings.root：可选，把备份里的 workspaces/ 恢复到该目录
+                ws_root = None
                 if isinstance(wss, dict) and wss.get("root"):
-                    cfg["_importWorkspaceRoot"] = wss["root"]
+                    ws_root = Path(str(wss["root"])).expanduser()
                 try:
-                    stats = backupmod.import_targz(tmp, cfg)
+                    stats = backupmod.import_targz(tmp, cfg, workspace_root=ws_root)
                 finally:
                     try:
                         tmp.unlink(missing_ok=True)
@@ -487,7 +522,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": False, "error": str(e)})
 
         if path == "/api/backup/save":
-            out = backupmod.export_targz(cfg, Path(tempfile.mktemp(suffix=".tar.gz")))
+            fd, name = tempfile.mkstemp(suffix=".tar.gz")
+            os.close(fd)
+            out = backupmod.export_targz(cfg, Path(name))
             out_dir = Path.home() / "Downloads"
             out_dir.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -592,14 +629,6 @@ def pick_folder():
     return ""
 
 
-def find_free_port(preferred=0):
-    s = socket.socket()
-    s.bind(("127.0.0.1", preferred))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=0)
@@ -613,8 +642,10 @@ def main():
 
     cfg = store.load_config()
     MCPM.reload(cfg.get("mcpServers") or {})
-    port = find_free_port(args.port)
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    if not 0 <= args.port <= 65535:
+        raise SystemExit("端口必须在 0-65535 之间")
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    port = srv.server_address[1]
     srv.daemon_threads = True
     print("AICODE_PORT=%d" % port, flush=True)
     print("AICODE_URL=http://127.0.0.1:%d" % port, flush=True)

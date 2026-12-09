@@ -13,6 +13,7 @@
 import gzip
 import io
 import json
+import os
 import shutil
 import tarfile
 import time
@@ -319,16 +320,67 @@ def _read_jsonl(fileobj) -> list:
     return rows
 
 
-def import_targz(path: Path, cfg: dict) -> dict:
-    """导入原版/同构明文 tar.gz，合并式恢复。返回统计。"""
-    stats = {"sessions": 0, "messages": 0, "todos": 0, "providers": 0, "mcp": 0}
+_MAX_IMPORT_FILES = 5000
+_MAX_IMPORT_BYTES = 500 * 1024 * 1024
+
+
+def _extract_workspaces(tar, members, root: Path):
+    """把 workspaces/<name>/… 安全解到 root/<name>/…；返回写入文件数。"""
+    root = root.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    count = 0
+    total = 0
+    for member in members:
+        rel = member.name[len(F_WORKSPACE_PREFIX):]
+        parts = rel.split("/")
+        if not rel or rel.startswith("/") or any(p in ("", ".", "..") for p in parts):
+            continue
+        dest = root.joinpath(*parts)
+        try:
+            dest.resolve().relative_to(root)
+        except ValueError:
+            continue
+        if count >= _MAX_IMPORT_FILES or total + member.size > _MAX_IMPORT_BYTES:
+            break
+        src = tar.extractfile(member)
+        if src is None:
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with open(dest, "wb") as fh:
+            shutil.copyfileobj(src, fh)
+        os.chmod(dest, 0o755 if member.mode & 0o111 else 0o644)
+        count += 1
+        total += member.size
+    return count
+
+
+def import_targz(path: Path, cfg: dict, workspace_root=None) -> dict:
+    """导入原版/同构明文 tar.gz，合并式恢复。返回统计。
+
+    workspace_root 不为 None 时，把 workspaces/<name>/… 解到该目录，并把对应
+    会话的 workspace 改写成新路径；否则只恢复配置、会话与消息。
+    """
+    stats = {"sessions": 0, "messages": 0, "todos": 0, "providers": 0, "mcp": 0,
+             "workspaceFiles": 0}
     cfg = dict(cfg)
+    ws_root = None
+    ws_members = []
+    ws_names = set()
 
     with gzip.open(str(path), "rb") as gz:
         with tarfile.open(fileobj=gz, mode="r") as tar:
             metadata = None
             session_dtos, message_dtos, todo_dtos = [], [], []
-            for member in tar.getmembers():
+            members = tar.getmembers()
+            if workspace_root is not None:
+                ws_root = Path(workspace_root).expanduser().resolve()
+                ws_members = [m for m in members if m.isfile()
+                              and m.name.startswith(F_WORKSPACE_PREFIX)]
+                for m in ws_members:
+                    parts = m.name.split("/")
+                    if len(parts) > 2 and parts[1]:
+                        ws_names.add(parts[1])
+            for member in members:
                 if not member.isfile():
                     continue
                 f = tar.extractfile(member)
@@ -416,10 +468,16 @@ def import_targz(path: Path, cfg: dict) -> dict:
                         "checkpoints": [],
                         "mode": str(sdto.get("mode", "BUILD")).lower(),
                     }
+                ws_name = Path(str(sdto.get("workspacePath") or "")).name
+                if ws_root is not None and ws_name in ws_names:
+                    merged["workspace"] = str(ws_root / ws_name)
                 store.save_session(merged)
                 stats["sessions"] += 1
                 stats["messages"] += len(msgs)
                 stats["todos"] += len(todos)
+
+            if ws_root is not None:
+                stats["workspaceFiles"] = _extract_workspaces(tar, ws_members, ws_root)
 
     store.save_config(cfg)
     return stats

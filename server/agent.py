@@ -163,6 +163,7 @@ class AgentRun:
                                                               "label": cp["label"]})
         self.session["checkpoints"] = self.session["checkpoints"][:40]
         store.save_session(self.session)
+        checkpoints.prune(self.session["id"])
 
         self.emit({"type": "start", "sessionId": self.session["id"], "checkpointId": cp["id"],
                    "provider": self.provider.get("name"), "model": self.model, "mode": self.mode})
@@ -195,7 +196,8 @@ class AgentRun:
             try:
                 res = providers.stream(
                     self.provider, self.model, self.session["messages"], specs, system,
-                    on_text, on_reason, proxy=self.cfg.get("proxy", ""))
+                    on_text, on_reason, proxy=self.cfg.get("proxy", ""),
+                    rotation=self.cfg.get("keyRotation") or "sequential")
             except providers.ProviderError as e:
                 self.emit({"type": "error", "text": str(e)})
                 break
@@ -299,7 +301,8 @@ class AgentRun:
             summary = providers.simple_complete(
                 self.provider, self.model,
                 "你负责压缩对话历史。保留目标、已完成操作、关键文件路径、未决问题。用中文输出要点。",
-                "\n".join(text)[:60000], proxy=self.cfg.get("proxy", ""))
+                "\n".join(text)[:60000], proxy=self.cfg.get("proxy", ""),
+                rotation=self.cfg.get("keyRotation") or "sequential")
         except Exception:
             return
         note = {"role": "user", "content": "【此前对话摘要】\n" + summary}

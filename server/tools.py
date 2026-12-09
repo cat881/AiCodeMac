@@ -193,6 +193,8 @@ def _edit_file(ctx, a):
     old = a.get("old_string", "")
     new = a.get("new_string", "")
     data = fsops.read_text(ctx.workspace, rel)
+    if data.get("truncated"):
+        return "错误: %s 超过 2MB，无法安全整体编辑；请拆分文件或改用 write_file。" % rel
     text = data["content"]
     count = text.count(old)
     if old == "":
