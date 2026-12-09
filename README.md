@@ -10,7 +10,7 @@ macOS 上的 AI 编程 Agent 客户端 — 功能对齐 Android 版 [AiCode](htt
  AiCode.app ── WKWebView ──► http://127.0.0.1:<随机端口>
                  ▲                    │
                  │                    ▼
-          Swift 外壳 (AppKit)    Python 3 标准库后端 (零第三方依赖)
+          Objective-C 外壳 (AppKit)  Python 3 标准库后端 (零第三方依赖)
                                   ├─ Agent 循环 + 11 个内置工具
                                   ├─ OpenAI / Anthropic / Gemini SSE
                                   ├─ PTY 终端 (pty.openpty + zsh -l)
@@ -56,11 +56,11 @@ open http://127.0.0.1:8765           # 任意浏览器
 - Git：状态、暂存、提交、分支切换、diff 查看
 - 统计：调用次数、token、按模型费用
 - MCP：stdio / HTTP 双传输，工具自动注入 Agent
-- 备份：导出 / 导入完整配置与会话
+- 备份：导出 / 导入完整配置、会话与工作区（导入时可选恢复工作区）
 
 ## DSH 模式
 
-仓库内的 [`dsh/`](dsh/README.md) 把 AiCode 内化为 DeepSeek Harness 的 Agent 模式（面向 macOS 的 Android 开发），并提供 `devicelab/` 宿主模拟器/真机测试环境。安装、模式语义与限制见该目录 README。
+仓库内的 [`dsh/`](dsh/README.md) 把 AiCode 内化为 DeepSeek Harness 的 Agent 模式（面向 macOS 的 Android 开发），并提供 `devicelab/` 宿主模拟器/真机测试环境：`devicelab/scripts/run.sh <apk> <包名>` 会按需启动模拟器、安装并启动 APK、打开 scrcpy 交互窗口。安装、模式语义与限制见该目录 README。
 
 ## 许可
 
